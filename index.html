@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>跨維度桌面合成器 — WEBCAM SHADER SYNTH</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- 底層 WebGL2 GPU Edge Detection Shader 與上層 AR 模組合成器畫布 -->
+  <canvas id="gl-canvas"></canvas>
+  <canvas id="ar-canvas"></canvas>
+
+  <!-- 頂部控制導覽列 -->
+  <header id="top-bar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <span class="brand-title">WEBCAM SHADER SYNTH</span>
+      <span class="brand-tag" id="cam-status">STANDBY</span>
+    </div>
+
+    <div class="transport-controls">
+      <button class="btn btn-warn" id="btn-calibrate" title="拍下空桌面背景，過濾固定雜訊 (Space)">
+        CALIBRATE DESK (擷取空桌面)
+      </button>
+      <button class="btn" id="btn-mirror" title="水平翻轉視訊畫面">
+        MIRROR CAM
+      </button>
+      <button class="btn btn-rec" id="btn-rec" title="錄製並下載現場演出音檔">
+        REC PERFORMANCE
+      </button>
+    </div>
+  </header>
+
+  <!-- 左側機櫃：視覺邊緣偵測與跨維度桌面物件管理 -->
+  <aside class="side-rack" id="left-rack">
+    <div class="rack-section-title">
+      <span>SHADER &amp; CV ENGINE</span>
+      <span>GPU</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sel-shader">Shader 視覺風格</label>
+      <select id="sel-shader">
+        <option value="0">Neon Matrix Edge (霓虹邊緣)</option>
+        <option value="1">Spectral Angle (切線光譜色)</option>
+        <option value="2">Binary Stencil (高對比黑白版畫)</option>
+        <option value="3">Augmented Desk (實景疊加 AR)</option>
+      </select>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-thresh">邊緣靈敏度</label>
+      <input type="range" id="sl-thresh" min="14" max="75" value="34">
+      <span class="param-val" id="val-thresh">34</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-minsize">最小物件面積</label>
+      <input type="range" id="sl-minsize" min="2" max="14" value="3">
+      <span class="param-val" id="val-minsize">3</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-reach">連線感應距離</label>
+      <input type="range" id="sl-reach" min="20" max="80" value="46">
+      <span class="param-val" id="val-reach">46</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-smooth">軌跡平滑濾波</label>
+      <input type="range" id="sl-smooth" min="30" max="92" value="72">
+      <span class="param-val" id="val-smooth">72</span>
+    </div>
+
+    <div class="rack-section-title" style="margin-top:6px;">
+      <span>VIRTUAL DESK PROPS</span>
+      <span>DRAG / WHEEL</span>
+    </div>
+
+    <div class="spawn-grid">
+      <button class="spawn-btn" data-spawn="mug">
+        + 馬克杯 (Mug)
+        <small>WALKING BASS / 木貝斯 [1]</small>
+      </button>
+      <button class="spawn-btn" data-spawn="pen">
+        + 文具筆 (Pen)
+        <small>RHODES SOLO / 電鋼琴 [2]</small>
+      </button>
+      <button class="spawn-btn" data-spawn="paper">
+        + 色紙 (Paper)
+        <small>WARM PAD / 顫音和弦 [3]</small>
+      </button>
+      <button class="spawn-btn" data-spawn="crystal">
+        + 稜鏡 (Prism)
+        <small>BRUSH &amp; VIBES / 銅鈸鐵琴 [4]</small>
+      </button>
+    </div>
+
+    <button class="btn" id="btn-clear-props" style="width:100%;justify-content:center;margin-top:2px;">
+      CLEAR VIRTUAL PROPS (雙擊單一物件可刪除)
+    </button>
+  </aside>
+
+  <!-- 右側機櫃：模組化合成器與空間效果器 -->
+  <aside class="side-rack" id="right-rack">
+    <div class="rack-section-title">
+      <span>MODULAR SYNTH RACK</span>
+      <span>DSP</span>
+    </div>
+
+    <canvas id="scope-canvas" width="246" height="68"></canvas>
+
+    <div class="param-row">
+      <label for="sel-scale">爵士和聲 (Harmony)</label>
+      <select id="sel-scale">
+        <option value="minorPentatonic">Midnight Blue Note (午夜藍調)</option>
+        <option value="lydian">Bill Evans Maj9 (抒情九和弦)</option>
+        <option value="dorian">So What Cool Jazz (酷派調式)</option>
+        <option value="hirajoshi">Tokyo Lo-Fi Lounge (微醺爵士)</option>
+      </select>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-bpm">搖擺速度 (BPM)</label>
+      <input type="range" id="sl-bpm" min="60" max="140" value="86">
+      <span class="param-val" id="val-bpm">86</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-vol">總輸出音量</label>
+      <input type="range" id="sl-vol" min="0" max="100" value="78">
+      <span class="param-val" id="val-vol">78</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-reverb">俱樂部殘響 (Reverb)</label>
+      <input type="range" id="sl-reverb" min="0" max="90" value="42">
+      <span class="param-val" id="val-reverb">42</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-delay">磁帶回音 (Tape Delay)</label>
+      <input type="range" id="sl-delay" min="0" max="85" value="26">
+      <span class="param-val" id="val-delay">26</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-fm">爵士搖擺感 (Swing)</label>
+      <input type="range" id="sl-fm" min="0" max="100" value="65">
+      <span class="param-val" id="val-fm">65</span>
+    </div>
+
+    <div class="param-row">
+      <label for="sl-drone">底層低頻 (Drone)</label>
+      <input type="range" id="sl-drone" min="0" max="45" value="16">
+      <span class="param-val" id="val-drone">16</span>
+    </div>
+  </aside>
+
+  <!-- 底部音軌節點監控列 -->
+  <footer id="bottom-bar">
+    <div id="node-strip"></div>
+    <div class="sys-metrics">
+      <span>NODES: <strong id="metric-nodes">0</strong></span>
+      <span>PATCHES: <strong id="metric-cables">0</strong></span>
+      <span>FPS: <strong id="metric-fps">60</strong></span>
+    </div>
+  </footer>
+
+  <!-- 啟動模態框 -->
+  <div id="launch-modal">
+    <div class="modal-card">
+      <h1>跨維度桌面合成器</h1>
+      <div class="modal-subtitle">WEBCAM SHADER SYNTH // 實體桌面 × 擴增實境音樂盒</div>
+
+      <div class="feature-grid">
+        <div class="feature-item">
+          <strong>1. 幾何形狀自動辨識音色</strong>
+          圓形馬克杯觸發 <b>BASS 低音脈衝</b>、細長文具筆觸發 <b>ARP 序列濾波</b>、方形色紙觸發 <b>PAD 空間和弦</b>。
+        </div>
+        <div class="feature-item">
+          <strong>2. 轉動文具 = 轉動實體旋鈕</strong>
+          透過二階影像矩即時偵測桌上筆或物品的<b>旋轉角度 θ</b>，直接控制濾波器共鳴 Q 值與微調諧波。
+        </div>
+        <div class="feature-item">
+          <strong>3. 發光聲波耦合電流線</strong>
+          物品靠近時自動接通發光音訊電纜，距離越近 <b>FM 交叉調變</b>越強，並沿連線傳遞 16 分音符能量脈衝。
+        </div>
+        <div class="feature-item">
+          <strong>4. 實景鏡頭 + 虛擬沙盒雙模式</strong>
+          可開啟視訊鏡頭並一鍵<b>擷取空桌面背景降噪</b>，或直接在桌面上拖曳／滾輪旋轉虛擬文具進行即興演出。
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-launch" id="btn-start-cam">啟動視訊鏡頭模式 (WEBCAM AR)</button>
+        <button class="btn-launch secondary" id="btn-start-sim">免鏡頭虛擬桌面模式 (SANDBOX)</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/shader.js"></script>
+  <script src="js/vision.js"></script>
+  <script src="js/synth.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
